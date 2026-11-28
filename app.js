@@ -340,7 +340,7 @@
   // ================================================================== CANLI MOD
   let ekranImg = null, sonUrl = null, fpsSay = 0, fpsEl = null, monitorBoy = { w: 1920, h: 1080 };
   let akisAcik = true, akisMod = 'akici', akisMonitor = 1, monitorSayisi = 1;
-  let kalanBitis = 0, bostaSn = 300, sonIslem = Date.now(), dokunMod = 'touchpad', basili = false;
+  let kalanBitis = 0, bostaSn = 300, sonIslem = Date.now(), dokunMod = (() => { try { return localStorage.getItem('dokunMod') || 'dokun'; } catch (e) { return 'dokun'; } })(), basili = false;
   let gidenKuyruk = Promise.resolve();
 
   function gonderCanli(nesne) {
@@ -369,7 +369,7 @@
   async function canliBaslat() {
     let davet;
     try { davet = PKKripto.davetCoz(kc); } catch (e) { canliDurum('Davet okunamadı. Sohbette /canli yazıp yeni davet iste.', '⚠️'); return; }
-    if (davet.e * 1000 < Date.now()) { canliDurum('Davetin süresi dolmuş (2 dk). Sohbette /canli yaz.', '⌛'); return; }
+    if (davet.e * 1000 < Date.now()) { canliDurum('Davetin süresi dolmuş. Sohbette /canli yaz.', '⌛'); return; }
     kanal = new PKKripto.Kanal(davet);
     canliDurum('PC\'ye şifreli bağlantı kuruluyor…');
     const adres = davet.u.replace(/^https:/, 'wss:') + '/c/' + davet.sidMetin;
@@ -381,7 +381,12 @@
     ws.binaryType = 'arraybuffer';
     let asama = 'h2';
     ws.onclose = () => { if (canliHazir || asama !== 'bitti') canliHata('Bağlantı kapandı.'); };
-    ws.onmessage = async (olay) => {
+    // Gelen paketler TEK SIRADA işlenmeli: şifre çözme beklerken bir sonraki paket araya girerse
+    // sayaç kontrolü "paket sırası bozuk" sanıp bağlantıyı kapatıyordu.
+    let gelenKuyruk = Promise.resolve();
+    ws.onmessage = (olay) => { gelenKuyruk = gelenKuyruk.then(() => isle(olay)); };
+    const isle = async (olay) => {
+      if (asama === 'bitti' && !canliHazir) return;
       try {
         if (asama === 'h2') {
           if (typeof olay.data !== 'string') throw new Error('beklenmeyen yanıt');
@@ -479,7 +484,7 @@
     }));
     monSec.addEventListener('change', () => { akisMonitor = parseInt(monSec.value, 10); akisGonder(); });
     const akisBtn = el('button', { type: 'button', sinif: 'kucuk', tikla: () => { akisAcik = !akisAcik; akisBtn.textContent = akisAcik ? '⏸ Durdur' : '▶️ Başlat'; akisGonder(); } }, akisAcik ? '⏸ Durdur' : '▶️ Başlat');
-    const modBtn = el('button', { type: 'button', sinif: 'kucuk', tikla: () => { dokunMod = dokunMod === 'touchpad' ? 'dokun' : 'touchpad'; modBtn.textContent = dokunMod === 'touchpad' ? '🖐 Touchpad' : '👆 Dokun-tıkla'; } }, dokunMod === 'touchpad' ? '🖐 Touchpad' : '👆 Dokun-tıkla');
+    const modBtn = el('button', { type: 'button', sinif: 'kucuk', tikla: () => { dokunMod = dokunMod === 'touchpad' ? 'dokun' : 'touchpad'; try { localStorage.setItem('dokunMod', dokunMod); } catch (e) { /* yok */ } bildir(dokunMod === 'dokun' ? 'Dokun-tıkla: dokunduğun yere tıklar' : 'Touchpad: imleç neredeyse oraya tıklar', 2500); modBtn.textContent = dokunMod === 'touchpad' ? '🖐 Touchpad' : '👆 Dokun-tıkla'; } }, dokunMod === 'touchpad' ? '🖐 Touchpad' : '👆 Dokun-tıkla');
     const tamBtn = el('button', { type: 'button', sinif: 'kucuk', tikla: tamEkran }, '⛶');
     const kapatBtn = el('button', { type: 'button', sinif: 'kucuk', tikla: async () => { if (await onayla('Canlı mod kapatılsın mı?')) gonderCanli({ t: 'kapat' }); } }, '⏹ Bitir');
 
