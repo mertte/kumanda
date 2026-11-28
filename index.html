@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://telegram.org; style-src 'self'; img-src 'self' blob: data:; connect-src wss://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Kumanda</title>
+<link rel="stylesheet" href="stil.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="kripto.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="ust">
+  <div class="ust-sol">
+    <span id="mod-rozet" class="rozet">Güvenli mod</span>
+    <span id="ust-bilgi" class="ust-bilgi"></span>
+  </div>
+  <button id="panik" class="panik" type="button">PANİK</button>
+</header>
+<main id="icerik"></main>
+<nav id="sekmeler" class="sekmeler"></nav>
+<div id="perde" class="perde gizli"></div>
+<section id="sayfa-alt" class="alt-sayfa gizli" role="dialog" aria-modal="true">
+  <h2 id="alt-baslik"></h2>
+  <p id="alt-aciklama" class="soluk"></p>
+  <div id="alt-alanlar"></div>
+  <div class="alt-butonlar">
+    <button id="alt-vazgec" type="button" class="ikincil">Vazgeç</button>
+    <button id="alt-tamam" type="button" class="birincil">Gönder</button>
+  </div>
+</section>
+<div id="bildirim" class="bildirim gizli"></div>
+</body>
+</html>
