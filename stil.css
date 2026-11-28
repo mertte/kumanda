@@ -101,3 +101,6 @@ body.tam-ekran main { padding: 0; }
 .baglanti .buyuk { font-size: 42px; }
 main > .satir .ikincil { background: var(--kart); }
 #alt-aciklama, .baglanti p { white-space: pre-line; }
+.ekran-kutu.kilitli img { filter: blur(10px) grayscale(.4); }
+.kilit-perde { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center;
+  justify-content: center; background: rgba(0,0,0,.45); color: #fff; font-weight: 600; z-index: 2; }

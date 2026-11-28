@@ -353,6 +353,7 @@
 
   function gonderCanli(nesne) {
     if (!ws || ws.readyState !== 1 || !kanal || !kanal.yukari) return;
+    if (dogrulaBitis && GIRDI.has(nesne.t)) return;     // kilitliyken girdi yollanmaz (PC de reddeder)
     if (nesne.t !== 'ack' && nesne.t !== 'nabiz' && nesne.t !== 'teyit') sonIslem = Date.now();
     // sıra korunmalı (sayaç): şifrelemeyi kuyrukla
     gidenKuyruk = gidenKuyruk.then(async () => {
@@ -434,15 +435,31 @@
     gonderCanli({ t: 'kimlik', initData: (TG && TG.initData) || '', kod: s.kod.trim(), pin: s.pin.trim() });
   }
 
-  // 5 dk'da bir: yeni kod + PIN (akış sürerken, 60 sn içinde)
-  let dogrulaBitis = 0;
+  // Kilit: 5 dk dolunca ya da 5 dk boşta kalınca bağlantı KOPMAZ. PC görüntüyü bulanık yollar,
+  // fare/klavye/komutları reddeder. Kod + PIN girilince kilit kalkar; süre dolarsa kapanır.
+  let dogrulaBitis = 0, kilitNeden = '';
+  const GIRDI = new Set(['hareket', 'tik', 'bas', 'dokun', 'kaydir', 'yaz', 'tus', 'komut']);
+  function kilitGoster() {
+    const kutu = ekranImg && ekranImg.parentNode;
+    if (!kutu) return;
+    kutu.classList.toggle('kilitli', !!dogrulaBitis);
+    let k = kutu.querySelector('.kilit-perde');
+    if (dogrulaBitis && !k) {
+      k = el('div', { sinif: 'kilit-perde' }, el('div', null, '🔒 Ekran kilitli'),
+        el('button', { type: 'button', sinif: 'birincil', tikla: (e) => { e.stopPropagation(); dogrulamaSor(); } }, 'Kilidi aç'));
+      k.addEventListener('pointerdown', (e) => e.stopPropagation());
+      kutu.append(k);
+    } else if (!dogrulaBitis && k) k.remove();
+  }
   async function dogrulamaSor(sure, ek) {
-    if (altCoz) altCoz(false);              // açık form varsa kapat, doğrulama öne geçsin
-    dogrulaBitis = Date.now() + (sure || 60) * 1000;
+    if (altCoz) altCoz(false);              // açık form varsa kapat, kilit öne geçsin
+    if (sure) dogrulaBitis = Date.now() + sure * 1000;
+    if (!dogrulaBitis) return;
+    kilitGoster();
     titret('heavy');
     const kalan = () => Math.max(0, Math.round((dogrulaBitis - Date.now()) / 1000));
-    const s = await altSayfa({ baslik: '🔐 5 dakikalık doğrulama', aciklama: (ek ? ek + '\n' : '') + 'Authenticator\'daki YENİ kodu ve PIN\'ini yaz. ' + kalan() + ' sn içinde yapılmazsa canlı mod kapanır.', alanlar: [{ ad: 'kod', etiket: '6 haneli kod', tur: 'kod' }, { ad: 'pin', etiket: 'PIN', tur: 'pin' }], tamam: 'Doğrula' });
-    if (!s) { bildir(kalan() + ' sn içinde doğrulanmazsa canlı mod kapanır.', 4000); return; }
+    const s = await altSayfa({ baslik: '🔒 Ekran kilitlendi', aciklama: (ek ? ek + '\n' : '') + 'Bağlantı açık. Devam etmek için Authenticator\'daki YENİ kodu ve PIN\'ini yaz. ' + Math.ceil(kalan() / 60) + ' dk içinde girilmezse canlı mod kapanır.', alanlar: [{ ad: 'kod', etiket: '6 haneli kod', tur: 'kod' }, { ad: 'pin', etiket: 'PIN', tur: 'pin' }], tamam: 'Kilidi aç' });
+    if (!s) return;                          // ekrandaki "Kilidi aç" ile tekrar açılır
     gonderCanli({ t: 'dogrula', kod: s.kod.trim(), pin: s.pin.trim() });
   }
 
@@ -462,13 +479,16 @@
     } else if (m.t === 'teyit') {
       // Arka plan teyidi: PC'nin 16 karakterlik sorgusunu bu oturumun anahtarıyla imzala (otomatik)
       if (typeof m.c === 'string' && /^[A-Za-z0-9]{16}$/.test(m.c)) kanal.teyitImza(m.c).then((imza) => gonderCanli({ t: 'teyit', c: m.c, m: imza }));
-    } else if (m.t === 'dogrula_iste') {
-      dogrulamaSor(m.sure);
+    } else if (m.t === 'kilit') {
+      kilitNeden = m.neden || '';
+      dogrulamaSor(m.sure, kilitNeden);
     } else if (m.t === 'dogrula_hata') {
       dogrulamaSor(m.sure, m.metin);
     } else if (m.t === 'dogrulandi') {
       dogrulaBitis = 0;
-      bildir('✅ Doğrulandı', 2000);
+      sonIslem = Date.now();
+      kilitGoster();
+      bildir('🔓 Kilit açıldı, devam', 2000);
     } else if (m.t === 'monitor') {
       monitorBoy = { w: m.w, h: m.h };
     } else if (m.t === 'bilgi') {
@@ -484,7 +504,8 @@
     const kalan = Math.max(0, Math.round((kalanBitis - Date.now()) / 1000));
     const bos = Math.max(0, bostaSn - Math.round((Date.now() - sonIslem) / 1000));
     const dk = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-    $('ust-bilgi').textContent = 'kalan ' + dk(kalan) + (bos < 60 ? ' · boşta kapanır ' + bos + ' sn' : '');
+    const kilitKalan = dogrulaBitis ? Math.max(0, Math.round((dogrulaBitis - Date.now()) / 1000)) : 0;
+    $('ust-bilgi').textContent = 'kalan ' + dk(kalan) + (dogrulaBitis ? ' · 🔒 kilit ' + dk(kilitKalan) : (bos < 60 ? ' · boşta kilitlenir ' + bos + ' sn' : ''));
     if (fpsEl) { fpsEl.textContent = fpsSay + ' fps'; fpsSay = 0; }
   }
 
@@ -525,6 +546,7 @@
     fpsEl = el('span', { sinif: 'fps' }, '');
     const kutu = el('div', { sinif: 'ekran-kutu' }, ekranImg, fpsEl);
     dokunmaKur(kutu);
+    setTimeout(kilitGoster, 0);
 
     const tikBtn = (ad, f) => el('button', { type: 'button', tikla: () => { titret(); f(); } }, ad);
     const basBtn = el('button', { type: 'button', tikla: () => { basili = !basili; basBtn.classList.toggle('basili', basili); gonderCanli({ t: 'bas', tus: 'left', asagi: basili }); } }, '✋ Tut');
