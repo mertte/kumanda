@@ -86,12 +86,17 @@
       const ortak = await S.deriveBits({ name: 'ECDH', public: pcAnahtar }, this.cift.privateKey, 256);
       const hk = await S.importKey('raw', ortak, 'HKDF', false, ['deriveBits']);
       const okm = new Uint8Array(await S.deriveBits(
-        { name: 'HKDF', hash: 'SHA-256', salt: this.d.k, info: birlestir(SURUM, th) }, hk, 512));
+        { name: 'HKDF', hash: 'SHA-256', salt: this.d.k, info: birlestir(SURUM, th) }, hk, 768));
       this.yukari = await S.importKey('raw', okm.slice(0, 32), 'AES-GCM', false, ['encrypt']);
-      this.asagi = await S.importKey('raw', okm.slice(32), 'AES-GCM', false, ['decrypt']);
+      this.asagi = await S.importKey('raw', okm.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      this.teyit = await S.importKey('raw', okm.slice(64, 96), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
       okm.fill(0);
       this.d.k.fill(0);          // eşleşme anahtarı artık gerekmiyor
       this.cift = null;
+    }
+    async teyitImza(sorgu) {
+      // Arka plan teyidi: PC'nin dakikada bir sorduğu 16 karakteri bu oturumun anahtarıyla imzala
+      return b64u(new Uint8Array(await S.sign('HMAC', this.teyit, birlestir(enc.encode('teyit'), this.d.s, enc.encode(sorgu)))));
     }
     async sifrele(nesne) {
       this.giden += 1;

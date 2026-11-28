@@ -58,6 +58,7 @@
         let g;
         if (a.tur === 'cok') g = el('textarea', { id: 'f-' + a.ad, placeholder: a.ornek || '' });
         else if (a.tur === 'kod') g = el('input', { id: 'f-' + a.ad, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', pattern: '[0-9]*', sinif: 'kod-girdi', placeholder: '••••••' });
+        else if (a.tur === 'pin') g = el('input', { id: 'f-' + a.ad, type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', pattern: '[0-9]*', sinif: a.bosOlabilir ? 'pin-girdi' : 'kod-girdi', placeholder: '••••••' });
         else g = el('input', { id: 'f-' + a.ad, type: a.tur === 'sifre' ? 'password' : (a.tur === 'sayi' ? 'number' : 'text'), placeholder: a.ornek || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
         if (a.deger) g.value = a.deger;
         girdiler[a.ad] = g;
@@ -84,7 +85,10 @@
   $('alt-tamam').addEventListener('click', () => {
     if (!altCoz) return;
     for (const g of $('alt-alanlar').querySelectorAll('.kod-girdi')) {
-      if (!/^\d{6}$/.test(g.value.trim())) { bildir('Kod 6 rakam olmalı'); return; }
+      if (!/^\d{6}$/.test(g.value.trim())) { bildir('Kod ve PIN 6 rakam olmalı'); return; }
+    }
+    for (const g of $('alt-alanlar').querySelectorAll('.pin-girdi')) {
+      if (g.value.trim() && !/^\d{6}$/.test(g.value.trim())) { bildir('PIN 6 rakam olmalı'); return; }
     }
     altCoz(true);
   });
@@ -93,12 +97,15 @@
   async function komut(o) {
     // o: { k, g?, sor?, kod?, onay?, ... }
     let g = o.g || '';
-    let kod;
+    let kod, pin;
     if (o.onay && !(await onayla(o.onay))) return;
     if (o.sor || o.kod) {
       const alanlar = [];
       if (o.sor) alanlar.push({ ad: 'g', etiket: o.sor, tur: o.tur, ornek: o.ornek, deger: o.deger });
-      if (o.kod) alanlar.push({ ad: 'kod', etiket: 'Authenticator\'daki YENİ kod', tur: 'kod' });
+      if (o.kod) {
+        alanlar.push({ ad: 'kod', etiket: 'Authenticator\'daki YENİ kod', tur: 'kod' });
+        alanlar.push({ ad: 'pin', etiket: o.k === 'giris' ? 'PIN (ilk kez belirleyeceksen boş bırak, bot sohbette sorar)' : 'PIN', tur: 'pin', bosOlabilir: true });
+      }
       const s = await altSayfa({ baslik: o.ad || ('/' + o.k), aciklama: o.kod ? 'Bu işlem tehlikeli sayılır, yeni kod ister.' : o.aciklama, alanlar });
       if (!s) return;
       if (o.sor) {
@@ -106,10 +113,11 @@
         g = o.on ? (o.on + ' ' + v).trim() : v;
         if (!g && !o.bosOlabilir) { bildir('Boş bırakılamaz'); return; }
       }
-      if (o.kod) kod = s.kod.trim();
+      if (o.kod) { kod = s.kod.trim(); pin = (s.pin || '').trim(); }
     }
     const istek = { v: SURUM, k: o.k, g };
     if (kod) istek.kod = kod;
+    if (kod && pin) istek.pin = pin;
     if (o.no) Object.assign(istek, { no: o.no, tus: o.tus || 'sol' });
     titret();
     if (CANLI) {
@@ -345,7 +353,7 @@
 
   function gonderCanli(nesne) {
     if (!ws || ws.readyState !== 1 || !kanal || !kanal.yukari) return;
-    if (nesne.t !== 'ack' && nesne.t !== 'nabiz') sonIslem = Date.now();
+    if (nesne.t !== 'ack' && nesne.t !== 'nabiz' && nesne.t !== 'teyit') sonIslem = Date.now();
     // sıra korunmalı (sayaç): şifrelemeyi kuyrukla
     gidenKuyruk = gidenKuyruk.then(async () => {
       const p = await kanal.sifrele(nesne);
@@ -357,7 +365,9 @@
     const icerik = $('icerik');
     icerik.replaceChildren(el('div', { sinif: 'baglanti' }, el('div', { sinif: 'buyuk' }, buyuk), el('p', null, metin)));
   }
+  let sonHata = '';
   function canliHata(metin) {
+    if (sonHata) { metin = sonHata + '\n\n' + metin; sonHata = ''; }
     canliHazir = false;
     try { ws && ws.close(); } catch (e) { /* yok */ }
     ws = null;
@@ -418,10 +428,22 @@
 
   async function kimlikSor() {
     canliDurum('Şifreli kanal kuruldu. PC kimliği doğrulandı.', '🔐');
-    const s = await altSayfa({ baslik: 'Canlı mod girişi', aciklama: 'Authenticator\'daki YENİ kodu yaz.', alanlar: [{ ad: 'kod', etiket: '6 haneli kod', tur: 'kod' }], tamam: 'Bağlan' });
+    const s = await altSayfa({ baslik: 'Canlı mod girişi', aciklama: 'Authenticator\'daki YENİ kodu ve PIN\'ini yaz.', alanlar: [{ ad: 'kod', etiket: '6 haneli kod', tur: 'kod' }, { ad: 'pin', etiket: 'PIN', tur: 'pin' }], tamam: 'Bağlan' });
     if (!s) { canliHata('Vazgeçildi.'); return; }
-    canliDurum('Kod doğrulanıyor…');
-    gonderCanli({ t: 'kimlik', initData: (TG && TG.initData) || '', kod: s.kod.trim() });
+    canliDurum('Kod ve PIN doğrulanıyor…');
+    gonderCanli({ t: 'kimlik', initData: (TG && TG.initData) || '', kod: s.kod.trim(), pin: s.pin.trim() });
+  }
+
+  // 5 dk'da bir: yeni kod + PIN (akış sürerken, 60 sn içinde)
+  let dogrulaBitis = 0;
+  async function dogrulamaSor(sure, ek) {
+    if (altCoz) altCoz(false);              // açık form varsa kapat, doğrulama öne geçsin
+    dogrulaBitis = Date.now() + (sure || 60) * 1000;
+    titret('heavy');
+    const kalan = () => Math.max(0, Math.round((dogrulaBitis - Date.now()) / 1000));
+    const s = await altSayfa({ baslik: '🔐 5 dakikalık doğrulama', aciklama: (ek ? ek + '\n' : '') + 'Authenticator\'daki YENİ kodu ve PIN\'ini yaz. ' + kalan() + ' sn içinde yapılmazsa canlı mod kapanır.', alanlar: [{ ad: 'kod', etiket: '6 haneli kod', tur: 'kod' }, { ad: 'pin', etiket: 'PIN', tur: 'pin' }], tamam: 'Doğrula' });
+    if (!s) { bildir(kalan() + ' sn içinde doğrulanmazsa canlı mod kapanır.', 4000); return; }
+    gonderCanli({ t: 'dogrula', kod: s.kod.trim(), pin: s.pin.trim() });
   }
 
   function canliMesaj(m) {
@@ -437,11 +459,22 @@
       akisGonder();
       setInterval(() => gonderCanli({ t: 'nabiz' }), 25000);
       setInterval(sayacGuncelle, 1000);
+    } else if (m.t === 'teyit') {
+      // Arka plan teyidi: PC'nin 16 karakterlik sorgusunu bu oturumun anahtarıyla imzala (otomatik)
+      if (typeof m.c === 'string' && /^[A-Za-z0-9]{16}$/.test(m.c)) kanal.teyitImza(m.c).then((imza) => gonderCanli({ t: 'teyit', c: m.c, m: imza }));
+    } else if (m.t === 'dogrula_iste') {
+      dogrulamaSor(m.sure);
+    } else if (m.t === 'dogrula_hata') {
+      dogrulamaSor(m.sure, m.metin);
+    } else if (m.t === 'dogrulandi') {
+      dogrulaBitis = 0;
+      bildir('✅ Doğrulandı', 2000);
     } else if (m.t === 'monitor') {
       monitorBoy = { w: m.w, h: m.h };
     } else if (m.t === 'bilgi') {
       bildir(m.metin, 3000);
     } else if (m.t === 'hata') {
+      sonHata = m.metin;
       bildir(m.metin, 5000);
     }
   }

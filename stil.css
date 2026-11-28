@@ -100,3 +100,4 @@ body.tam-ekran main { padding: 0; }
 .baglanti { text-align: center; padding: 40px 16px; }
 .baglanti .buyuk { font-size: 42px; }
 main > .satir .ikincil { background: var(--kart); }
+#alt-aciklama, .baglanti p { white-space: pre-line; }
